@@ -1,0 +1,219 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create a pull request branch
+        env:
+          GIT_AUTHOR_NAME: test
+          GIT_AUTHOR_EMAIL: test@example.com
+          GIT_COMMITTER_NAME: test
+          GIT_COMMITTER_EMAIL: test@example.com
+        run: |
+          git init --quiet --bare "$RUNNER_TEMP/origin.git"
+          git init --quiet --initial-branch=main "$RUNNER_TEMP/repo"
+          cd "$RUNNER_TEMP/repo"
+          git remote add origin "file://$RUNNER_TEMP/origin.git"
+          echo '{ "name": "test", "version": "1.2.3" }' > package.json
+          git add package.json
+          git commit --quiet -m "Release 1.2.3"
+          git push --quiet -u origin main
+          git switch --quiet -c dependencies
+          echo test > README.md
+          git add README.md
+          git commit --quiet -m "Update the dependencies"
+          git push --quiet -u origin dependencies
+      - name: Bump the version
+        uses: ./
+        with:
+          base-ref: main
+          working-directory: ${{ runner.temp }}/repo
+      - name: Bump the version again
+        uses: ./
+        with:
+          base-ref: main
+          working-directory: ${{ runner.temp }}/repo
+      - name: Check that the version was bumped once
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          git fetch --quiet origin
+          test "$(git show origin/dependencies:package.json | jq -r '.version')" = 1.2.4
+          test "$(git rev-list --count origin/main..origin/dependencies)" = 2
+          test "$(git log -1 --format=%an origin/dependencies)" = 'github-actions[bot]'
+          test "$(git log -1 --format=%s origin/dependencies)" = 'Bump the version to 1.2.4 [dependabot skip]'
+
+  title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create a pull request branch
+        env:
+          GIT_AUTHOR_NAME: test
+          GIT_AUTHOR_EMAIL: test@example.com
+          GIT_COMMITTER_NAME: test
+          GIT_COMMITTER_EMAIL: test@example.com
+        run: |
+          git init --quiet --bare "$RUNNER_TEMP/origin.git"
+          git init --quiet --initial-branch=main "$RUNNER_TEMP/repo"
+          cd "$RUNNER_TEMP/repo"
+          git remote add origin "file://$RUNNER_TEMP/origin.git"
+          echo '{ "name": "test", "version": "1.2.3" }' > package.json
+          git add package.json
+          git commit --quiet -m "Release 1.2.3"
+          git push --quiet -u origin main
+          git switch --quiet -c feature
+          echo test > README.md
+          git add README.md
+          git commit --quiet -m "Add a feature"
+          git push --quiet -u origin feature
+      - name: Bump the major version for a breaking change
+        id: breaking
+        uses: ./
+        with:
+          base-ref: main
+          title: 'feat(api)!: Drop the text fields'
+          working-directory: ${{ runner.temp }}/repo
+      - name: Bump the minor version for a feature
+        id: feature
+        uses: ./
+        with:
+          base-ref: main
+          title: 'feat: Add the cargo page'
+          working-directory: ${{ runner.temp }}/repo
+      - name: Bump the patch version for a fix
+        id: fix
+        uses: ./
+        with:
+          base-ref: main
+          title: 'fix(cargo): Keep heavy pieces on the main deck'
+          working-directory: ${{ runner.temp }}/repo
+      - name: Refuse a title that is not a Conventional Commit
+        id: invalid
+        continue-on-error: true
+        uses: ./
+        with:
+          base-ref: main
+          title: 'Update the dependencies'
+          working-directory: ${{ runner.temp }}/repo
+      - name: Check each title set its version from the base branch
+        working-directory: ${{ runner.temp }}/repo
+        env:
+          BREAKING: ${{ steps.breaking.outputs.version }}
+          FEATURE: ${{ steps.feature.outputs.version }}
+          FIX: ${{ steps.fix.outputs.version }}
+          INVALID: ${{ steps.invalid.outcome }}
+        run: |
+          test "$BREAKING" = 2.0.0
+          test "$FEATURE" = 1.3.0
+          test "$FIX" = 1.2.4
+          test "$INVALID" = failure
+          git fetch --quiet origin
+          test "$(git show origin/feature:package.json | jq -r '.version')" = 1.2.4
+
+  update-branch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create a bumped pull request branch, then move main on
+        env:
+          GIT_AUTHOR_NAME: test
+          GIT_AUTHOR_EMAIL: test@example.com
+          GIT_COMMITTER_NAME: test
+          GIT_COMMITTER_EMAIL: test@example.com
+        run: |
+          git init --quiet --bare "$RUNNER_TEMP/origin.git"
+          git init --quiet --initial-branch=main "$RUNNER_TEMP/repo"
+          cd "$RUNNER_TEMP/repo"
+          git remote add origin "file://$RUNNER_TEMP/origin.git"
+          jq -n '{ name: "test", version: "1.2.3" }' > package.json
+          printf 'one\ntwo\nthree\n' > README.md
+          git add package.json README.md
+          git commit --quiet -m "Release 1.2.3"
+          git push --quiet -u origin main
+          git switch --quiet -c feature
+          echo test > feature.txt
+          jq -n '{ name: "test", version: "1.2.4" }' > package.json
+          git add feature.txt package.json
+          git commit --quiet -m "Add a feature and bump the version"
+          git push --quiet -u origin feature
+          git switch --quiet main
+          echo test > other.txt
+          jq -n '{ name: "test", version: "1.3.0" }' > package.json
+          git add other.txt package.json
+          git commit --quiet -m "Release 1.3.0"
+          git push --quiet
+          git switch --quiet feature
+      - name: Merge main and bump the version
+        id: update
+        uses: ./
+        with:
+          base-ref: main
+          title: 'fix: Mend the feature'
+          update-branch: true
+          working-directory: ${{ runner.temp }}/repo
+      - name: Run again with nothing to do
+        uses: ./
+        with:
+          base-ref: main
+          title: 'fix: Mend the feature'
+          update-branch: true
+          working-directory: ${{ runner.temp }}/repo
+      - name: Check that main was merged and the version set above it
+        working-directory: ${{ runner.temp }}/repo
+        env:
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          git fetch --quiet origin
+          test "$VERSION" = 1.3.1
+          test "$(git show origin/feature:package.json | jq -r '.version')" = 1.3.1
+          git merge-base --is-ancestor origin/main origin/feature
+          git show origin/feature:other.txt
+          git show origin/feature:feature.txt
+          test "$(git diff --name-only origin/main origin/feature | paste -sd ' ' -)" = 'feature.txt package.json'
+          test "$(git log -1 --format=%s origin/feature)" = 'Bump the version to 1.3.1 [dependabot skip]'
+      - name: Make main and the branch change the same line
+        working-directory: ${{ runner.temp }}/repo
+        env:
+          GIT_AUTHOR_NAME: test
+          GIT_AUTHOR_EMAIL: test@example.com
+          GIT_COMMITTER_NAME: test
+          GIT_COMMITTER_EMAIL: test@example.com
+        run: |
+          git switch --quiet main
+          git pull --quiet
+          printf 'one\ntwo from main\nthree\n' > README.md
+          jq -n '{ name: "test", version: "1.4.0" }' > package.json
+          git commit --quiet -am "Release 1.4.0"
+          git push --quiet
+          git switch --quiet feature
+          git pull --quiet
+          printf 'one\ntwo from the branch\nthree\n' > README.md
+          git commit --quiet -am "Change the same line"
+          git push --quiet
+          echo "CONFLICTING=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Leave a branch that does not merge cleanly
+        uses: ./
+        with:
+          base-ref: main
+          title: 'fix: Mend the feature'
+          update-branch: true
+          working-directory: ${{ runner.temp }}/repo
+      - name: Check that nothing was pushed
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          git fetch --quiet origin
+          test "$(git rev-parse origin/feature)" = "$CONFLICTING"
+          test -z "$(git status --porcelain)"
