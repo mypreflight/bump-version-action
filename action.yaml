@@ -1,0 +1,50 @@
+name: Bump pull request version
+description: Sets the version in package.json one step above the base branch, by the pull request title or a fixed part, and pushes the commit to the pull request branch
+author: mypreflight
+
+inputs:
+  app-slug:
+    description: Slug of the GitHub App whose bot authors the commit, from the `app-slug` output of `actions/create-github-app-token`
+    required: false
+    default: github-actions
+  base-ref:
+    description: Branch whose version is bumped
+    required: false
+    default: ${{ github.base_ref }}
+  bump:
+    description: Part of the version to increase, major, minor or patch. Ignored when `title` is set
+    required: false
+    default: patch
+  title:
+    description: Pull request title in the Conventional Commits form, which picks the part to increase. `feat` increases the minor version, a `!` before the colon the major version, and every other type the patch version. Any other title fails the action
+    required: false
+    default: ''
+  update-branch:
+    description: 'Merge the base branch into the pull request branch first when the branch is behind it, without a conflict on the version. Needs the full history, from `fetch-depth: 0`'
+    required: false
+    default: 'false'
+  working-directory:
+    description: Directory with the package.json file
+    required: false
+    default: .
+
+outputs:
+  version:
+    description: The version the pull request branch carries after the run, empty when the base branch did not merge cleanly
+    value: ${{ steps.bump.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Bump the version
+      id: bump
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        APP_SLUG: ${{ inputs.app-slug }}
+        BASE_REF: ${{ inputs.base-ref }}
+        BUMP: ${{ inputs.bump }}
+        GH_TOKEN: ${{ github.token }}
+        TITLE: ${{ inputs.title }}
+        UPDATE_BRANCH: ${{ inputs.update-branch }}
+      run: ${{ github.action_path }}/bump-version.sh
