@@ -37,18 +37,6 @@ identify() {
     USER_ID=$(gh api "/users/${APP_SLUG}[bot]" --jq '.id')
     git config user.name "${APP_SLUG}[bot]"
     git config user.email "${USER_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
-    if [ -n "$AUTHOR" ]; then
-      case "$AUTHOR" in
-        app/*) AUTHOR="${AUTHOR#app/}[bot]" ;;
-      esac
-      if ACCOUNT=$(gh api "/users/${AUTHOR}" --jq '"\(.id)\t\(.name // .login)"' 2>/dev/null); then
-        IFS=$'\t' read -r AUTHOR_ID AUTHOR_NAME <<<"$ACCOUNT"
-        export GIT_AUTHOR_NAME="$AUTHOR_NAME"
-        export GIT_AUTHOR_EMAIL="${AUTHOR_ID}+${AUTHOR}@users.noreply.github.com"
-      else
-        echo "::warning::No GitHub account \"$AUTHOR\" was found, so ${APP_SLUG}[bot] authors the commit."
-      fi
-    fi
     IDENTIFIED=true
   fi
 }

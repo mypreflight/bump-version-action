@@ -20,7 +20,6 @@ The version lands in the squash commit, and the release workflow of each reposit
   uses: mypreflight/bump-version-action@<commit SHA>
   with:
     app-slug: ${{ steps.app-token.outputs.app-slug }}
-    author: ${{ github.event.pull_request.user.login }}
     title: ${{ github.event.pull_request.title }}
     update-branch: true
 ```
@@ -29,8 +28,7 @@ The version lands in the squash commit, and the release workflow of each reposit
 
 | Input               | Description                                                                                  | Required | Default                   |
 |---------------------|----------------------------------------------------------------------------------------------|----------|---------------------------|
-| `app-slug`          | Slug of the GitHub App whose bot commits, and authors too when `author` is empty             | No       | `github-actions`          |
-| `author`            | GitHub login that authors the commits, usually the pull request's author                     | No       | `''`                      |
+| `app-slug`          | Slug of the GitHub App whose bot authors the commit                                          | No       | `github-actions`          |
 | `base-ref`          | Branch whose version is bumped                                                               | No       | `${{ github.base_ref }}`  |
 | `bump`              | Part of the version to increase: `major`, `minor` or `patch`. Ignored when `title` is set    | No       | `patch`                   |
 | `title`             | Pull request title in the Conventional Commits form, which picks the part to increase        | No       | `''`                      |
@@ -45,13 +43,7 @@ The version lands in the squash commit, and the release workflow of each reposit
 
 ## How it works
 
-The action reads the version from `package.json` on the base branch and increases one part of it. If the pull request branch already has that version, the action does nothing, so it can run on every push. Otherwise it sets the version with `npm version`, which also updates `package-lock.json`, and pushes a commit committed by the app's bot.
-
-### Commit author
-
-With `author`, the person or bot it names authors every commit the action makes: the version bump, the merge of the base branch and the version set back before it. The app's bot stays the committer. When the pull request is squashed, GitHub then finds no second author, so the squash commit has no `Co-authored-by` line for the bot.
-
-The action takes the login as the event payload gives it, such as `octocat` or `dependabot[bot]`, or as `gh pr list` does, such as `app/dependabot`. It uses the account's name and its `users.noreply.github.com` address. If no account has that login, the bot authors the commit and the run leaves a warning but succeeds, so a lookup never blocks a pull request.
+The action reads the version from `package.json` on the base branch and increases one part of it. If the pull request branch already has that version, the action does nothing, so it can run on every push. Otherwise it sets the version with `npm version`, which also updates `package-lock.json`, and pushes a commit authored by the app's bot.
 
 With `title`, the title picks the part:
 
