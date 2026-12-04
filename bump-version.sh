@@ -31,6 +31,33 @@ case "$BUMP" in
     ;;
 esac
 
+sign_as_author() {
+  KEY_FILE=$(mktemp)
+  trap 'rm -f "$KEY_FILE"' EXIT
+  printf '%s\n' "$SIGNING_KEY" > "$KEY_FILE"
+  chmod 600 "$KEY_FILE"
+  if ! PUBLIC_KEY=$(ssh-keygen -y -P '' -f "$KEY_FILE" 2>/dev/null); then
+    echo "::warning::The signing key is not an SSH private key without a passphrase, so the commit is not signed."
+    return
+  fi
+  AUTHOR_KEYS=$(gh api --paginate "/users/${AUTHOR}/ssh_signing_keys" --jq '.[].key' 2>/dev/null \
+    | awk '{ print $1 " " $2 }') || AUTHOR_KEYS=''
+  if ! grep -qxF "$(awk '{ print $1 " " $2 }' <<<"$PUBLIC_KEY")" <<<"$AUTHOR_KEYS"; then
+    echo "The signing key is not one of ${AUTHOR}'s signing keys, so ${APP_SLUG}[bot] commits without a signature."
+    return
+  fi
+  export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
+  export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+  local count=${GIT_CONFIG_COUNT:-0} key value
+  for setting in gpg.format=ssh "user.signingkey=$KEY_FILE" commit.gpgsign=true; do
+    key=${setting%%=*}
+    value=${setting#*=}
+    export "GIT_CONFIG_KEY_$count=$key" "GIT_CONFIG_VALUE_$count=$value"
+    count=$((count + 1))
+  done
+  export GIT_CONFIG_COUNT=$count
+}
+
 IDENTIFIED=false
 identify() {
   if [ "$IDENTIFIED" = false ]; then
@@ -45,6 +72,9 @@ identify() {
         IFS=$'\t' read -r AUTHOR_ID AUTHOR_NAME <<<"$ACCOUNT"
         export GIT_AUTHOR_NAME="$AUTHOR_NAME"
         export GIT_AUTHOR_EMAIL="${AUTHOR_ID}+${AUTHOR}@users.noreply.github.com"
+        if [ -n "$SIGNING_KEY" ]; then
+          sign_as_author
+        fi
       else
         echo "::warning::No GitHub account \"$AUTHOR\" was found, so ${APP_SLUG}[bot] authors the commit."
       fi

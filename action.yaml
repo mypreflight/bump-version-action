@@ -11,6 +11,10 @@ inputs:
     description: GitHub login that authors the commits, usually the pull request's author, as `github.event.pull_request.user.login` or `gh pr list` gives it. The app's bot stays the committer. Empty, or a login with no account, leaves the app's bot as the author
     required: false
     default: ''
+  signing-key:
+    description: SSH private key, without a passphrase, that is one of the `author`'s signing keys on GitHub. When it is, the `author` also commits and signs every commit, so GitHub shows them as verified. Any other key, or none, leaves the commits unsigned and committed by the app's bot
+    required: false
+    default: ''
   base-ref:
     description: Branch whose version is bumped
     required: false
@@ -50,6 +54,7 @@ runs:
         BASE_REF: ${{ inputs.base-ref }}
         BUMP: ${{ inputs.bump }}
         GH_TOKEN: ${{ github.token }}
+        SIGNING_KEY: ${{ inputs.signing-key }}
         TITLE: ${{ inputs.title }}
         UPDATE_BRANCH: ${{ inputs.update-branch }}
       run: ${{ github.action_path }}/bump-version.sh
