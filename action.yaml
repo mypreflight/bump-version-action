@@ -4,9 +4,13 @@ author: mypreflight
 
 inputs:
   app-slug:
-    description: Slug of the GitHub App whose bot authors the commit, from the `app-slug` output of `actions/create-github-app-token`
+    description: Slug of the GitHub App whose bot commits, from the `app-slug` output of `actions/create-github-app-token`. Its bot is also the author unless `author` names one
     required: false
     default: github-actions
+  author:
+    description: GitHub login that authors the commits, usually the pull request's author, as `github.event.pull_request.user.login` or `gh pr list` gives it. The app's bot stays the committer. Empty, or a login with no account, leaves the app's bot as the author
+    required: false
+    default: ''
   base-ref:
     description: Branch whose version is bumped
     required: false
@@ -42,6 +46,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         APP_SLUG: ${{ inputs.app-slug }}
+        AUTHOR: ${{ inputs.author }}
         BASE_REF: ${{ inputs.base-ref }}
         BUMP: ${{ inputs.bump }}
         GH_TOKEN: ${{ github.token }}

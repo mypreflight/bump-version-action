@@ -81,9 +81,15 @@ jobs:
         id: breaking
         uses: ./
         with:
+          author: app/dependabot
           base-ref: main
           title: 'feat(api)!: Drop the text fields'
           working-directory: ${{ runner.temp }}/repo
+      - name: Check that the bot login from gh pr list authored the commit
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          git fetch --quiet origin
+          test "$(git log -1 --format='%ae %cn' origin/feature)" = '49699333+dependabot[bot]@users.noreply.github.com github-actions[bot]'
       - name: Bump the minor version for a feature
         id: feature
         uses: ./
@@ -95,6 +101,7 @@ jobs:
         id: fix
         uses: ./
         with:
+          author: '-nobody-'
           base-ref: main
           title: 'fix(cargo): Keep heavy pieces on the main deck'
           working-directory: ${{ runner.temp }}/repo
@@ -120,6 +127,7 @@ jobs:
           test "$INVALID" = failure
           git fetch --quiet origin
           test "$(git show origin/feature:package.json | jq -r '.version')" = 1.2.4
+          test "$(git log -1 --format='%an %cn' origin/feature)" = 'github-actions[bot] github-actions[bot]'
 
   update-branch:
     runs-on: ubuntu-24.04
@@ -160,6 +168,7 @@ jobs:
         id: update
         uses: ./
         with:
+          author: octocat
           base-ref: main
           title: 'fix: Mend the feature'
           update-branch: true
@@ -184,6 +193,10 @@ jobs:
           git show origin/feature:feature.txt
           test "$(git diff --name-only origin/main origin/feature | paste -sd ' ' -)" = 'feature.txt package.json'
           test "$(git log -1 --format=%s origin/feature)" = 'Bump the version to 1.3.1 [dependabot skip]'
+          test "$(git log --first-parent -3 --format='%s|%ae|%cn' origin/feature)" = "$(printf '%s\n' \
+            'Bump the version to 1.3.1 [dependabot skip]|583231+octocat@users.noreply.github.com|github-actions[bot]' \
+            'Merge main into the pull request [dependabot skip]|583231+octocat@users.noreply.github.com|github-actions[bot]' \
+            'Set the version back to 1.2.3 to merge main [dependabot skip]|583231+octocat@users.noreply.github.com|github-actions[bot]')"
       - name: Make main and the branch change the same line
         working-directory: ${{ runner.temp }}/repo
         env:
